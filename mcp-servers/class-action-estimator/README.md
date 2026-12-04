@@ -1,36 +1,34 @@
 # class-action-estimator MCP server
 
-An MCP server that estimates per-person payouts from class action settlements.
+Two add-on tools for the Class Action App MCP. They need no API keys: all case data comes from the Class Action App MCP, which must be connected alongside this server.
+
+## What the user does
+
+They type a settlement name or paste the settlement website link. That's it.
 
 ## Tools
 
-### `estimate_settlement_payout`
-Give it a settlement URL or name. It fetches the page (if a URL), tries to extract the gross fund, and returns structured math. Pass `gross_fund_usd` and `class_size_raw` if you already have them (or found them via parallel research).
-
-**Parameters:**
-- `settlement` (required) — URL or case name
-- `gross_fund_usd` — gross settlement fund in dollars
-- `class_size_raw` — total eligible population; tool applies 90% eligibility factor automatically
-- `attorney_fee_rate` — default `0.20`
-- `per_claim_cap_usd` — cap per claimant if one exists
-
-### `get_payout_math`
-Pure math, no network. Give it numbers, get the full breakdown. Use this once you've gathered the gross fund and class size from your own research.
-
-## How the math works
+### `estimate_settlement_payout`: "How much could I get?"
+Claude looks up the case with the Class Action App (`search_cases` / `check_notice` / `explain_case`) and, in parallel, the class size. It uses web search if it has one, otherwise the best known public figure, labeled as unverified. Then it calls this tool, which does the math:
 
 ```
-Net fund  = gross fund × (1 − attorney fee rate)
-            default: gross × 0.80
-
-Class size = raw eligible population × 0.90 eligibility factor
-             (accounts for bots, duplicates, non-qualifying accounts)
-
-Per person = net fund ÷ class size
-             (at 100% participation — conservative floor)
-
-If a per-claim cap exists: payout = min(per person, cap)
+1. Settlement fund                       $17,000,000
+2. Lawyers take ~20%                    −$3,400,000
+3. Left for the class                    $13,600,000
+4. People in the class (raw)               2,000,000
+5. Trim 10% (dupes/fake/ineligible)        1,800,000
+6. $13,600,000 ÷ 1,800,000            =  $7.56 per person
 ```
+
+It assumes 100% participation, so the result is a floor. It ends by asking:
+- "Do you know when this is paying out? Want me to find out?"
+- "Want me to check whether you qualify?"
+
+### `check_eligibility`: "Do I qualify?"
+Works on one case only. Claude turns the case's `whoQualifies` rules into yes/no questions, asks them all at once, then calls this tool. The verdict is one of `likely_eligible`, `check_first`, `not_eligible`, or `deadline_passed`, with next steps. Every answer ends with the sign-up link. If the user asks about other settlements, Claude sends them to the sign-up page instead of searching.
+
+### Prompts
+`estimate-payout` and `check-eligibility`: one-click starters that take a settlement name or link.
 
 ## Install
 
@@ -39,7 +37,7 @@ npm install
 npm run build
 ```
 
-## Add to Claude Desktop
+Claude Desktop config:
 
 ```json
 {
@@ -51,12 +49,3 @@ npm run build
   }
 }
 ```
-
-## Recommended usage pattern
-
-Claude should run these in parallel:
-1. `estimate_settlement_payout` with the URL (fetches page, tries to extract fund)
-2. Class Action App `search_cases` / `explain_case` (gets verified case details)
-3. Web search for class size (US user count during class period)
-
-Then call `get_payout_math` with the gathered numbers to produce the final answer.
