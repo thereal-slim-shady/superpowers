@@ -1,0 +1,22 @@
+{
+  "name": "class-action-estimator",
+  "version": "1.0.0",
+  "description": "MCP server that estimates per-person payouts from class action settlements",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "class-action-estimator": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "@types/node": "^22.0.0"
+  }
+}
