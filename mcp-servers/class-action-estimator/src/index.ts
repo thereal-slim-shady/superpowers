@@ -72,11 +72,32 @@ server.tool(
   "estimate_settlement_payout",
   `Estimates how much an individual class member might receive from a class action settlement.
 
-Given a settlement name or URL, this tool:
-1. Fetches the settlement page (if URL provided) to extract gross fund and class details
-2. Returns a structured calculation showing attorney fee reduction, estimated class size inputs, and per-person payout math
+## How to use this tool — run THREE things in parallel
 
-The caller is expected to supply gross_fund_usd and class_size_estimate from their own research when not auto-detected. Run class action search tools in parallel with this tool call, then pass the results back to get_payout_math.`,
+The moment a user asks about a settlement payout, fire all three of these simultaneously (do not wait for one before starting the next):
+
+1. **Call this tool** with the settlement URL or name. It will attempt to auto-extract the gross fund from the page.
+
+2. **Research the gross settlement fund** (in parallel with #1):
+   - Search for "[case name] settlement amount" or "[company name] class action settlement fund"
+   - Look for the press release, court approval order, or claims administrator announcement
+   - The number you want is the TOTAL GROSS FUND — not per-person, not "up to", not a range
+   - Reliable sources: court documents (PACER), the claims administrator's official site, major news coverage of the settlement announcement
+   - If the settlement website was provided, also check its FAQ for "How much is the settlement?"
+
+3. **Research the class size** (in parallel with #1 and #2):
+   - Read the class definition carefully — it defines who qualifies (e.g., "US residents who used TikTok between Jan 2019 and Sep 2023")
+   - Search for the service's total US user count during the class period: "[service] US users [year]" or "[service] monthly active users United States"
+   - Reliable sources: company earnings reports, Statista, Pew Research, news coverage citing internal figures
+   - If the settlement documents state an estimated class size, use that number directly
+   - Otherwise use the total eligible population — do NOT apply a claims-rate discount (we calculate at 100% participation for a conservative floor)
+   - Note your source explicitly
+
+Once you have the gross fund and class size, call **get_payout_math** to do the calculation and get the formatted breakdown.
+
+## What this tool returns
+
+If a URL was provided, this tool fetches the page and attempts to extract the gross fund. It returns whatever it found plus warnings about what is still missing. Always proceed to gather missing values via web search rather than stopping.`,
   {
     settlement: z
       .string()
@@ -252,7 +273,27 @@ The caller is expected to supply gross_fund_usd and class_size_estimate from the
 
 server.tool(
   "get_payout_math",
-  "Pure math: given a gross fund, class size, and attorney fee rate, returns the full per-person payout breakdown. No network calls.",
+  `Pure math: given a gross fund, class size, and attorney fee rate, returns the full per-person payout breakdown with formatted output. No network calls.
+
+## When to call this
+
+Call this once you have gathered both the gross fund and class size from your parallel research. Pass everything you found and this tool returns the complete breakdown ready to show the user.
+
+## After you get the result
+
+Present the output to the user like this:
+1. Show the case name and a one-line summary of what the settlement is about
+2. Show the formula block from the result (the step-by-step math)
+3. Show the final per-person estimate in large/bold text
+4. Quote the interpretation line from the result
+5. Cite your sources for the gross fund and class size
+6. Then ask: "Do you know when this is expected to pay out? I can look up the final approval date and estimated distribution timeline if you'd like."
+
+## Important caveats to always mention
+
+- This is a floor estimate at 100% participation. Actual payouts are often higher because most eligible people never file.
+- The actual amount depends on how many claims are filed, any objections, and the court's final approval.
+- If the deadline has already passed, say so immediately and skip the rest.`,
   {
     gross_fund_usd: z.number().describe("Total gross settlement fund in USD"),
     class_size_raw: z
@@ -324,6 +365,32 @@ server.tool(
       content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
     };
   }
+);
+
+// ─── prompt: settlement payout workflow ─────────────────────────────────────
+
+server.prompt(
+  "estimate-payout",
+  "Full workflow for estimating a class action settlement payout",
+  { settlement: z.string().describe("Settlement website URL or case/company name") },
+  ({ settlement }) => ({
+    messages: [
+      {
+        role: "user",
+        content: {
+          type: "text",
+          text: `I want to know how much I might get from this class action settlement: ${settlement}
+
+Please:
+1. Fire estimate_settlement_payout, a gross fund search, and a class size search all in parallel right now
+2. Once you have the numbers, run get_payout_math to show me the full breakdown
+3. Show me your sources for both the fund amount and the class size
+4. Tell me whether it's worth my time to file
+5. After showing the estimate, ask me if I want to know when it's paying out`,
+        },
+      },
+    ],
+  })
 );
 
 // ─── start ───────────────────────────────────────────────────────────────────
